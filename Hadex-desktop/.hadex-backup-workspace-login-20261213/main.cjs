@@ -1,0 +1,435 @@
+const { app, BrowserWindow, WebContentsView, ipcMain, shell } = require("electron");
+const path = require("node:path");
+
+const CHATGPT_URL = "https://chatgpt.com/";
+const PARTITION = "persist:hadex-chatgpt";
+const TAB_BAR_HEIGHT = 36;
+const MIN_CONTENT_HEIGHT = 200;
+
+let mainWindow = null;
+let currentChatGPTTheme = null;
+let activeTabId = null;
+let nextTabNumber = 1;
+const tabs = new Map();
+
+app.setName("Hadex Desktop");
+if (process.platform === "win32") app.setAppUserModelId("com.hadex.desktop");
+
+function isSafeWebUrl(value) {
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
+function assertTrustedUi(event) {
+  if (!mainWindow || event.sender !== mainWindow.webContents) {
+    throw new Error("Untrusted IPC sender");
+  }
+}
+
+function applyWindowsCaptionColor() {
+  if (process.platform !== "win32" || !mainWindow || mainWindow.isDestroyed()) return;
+
+  // Keep one PowerShell process alive; the native caption is always black.
+  const state = applyWindowsCaptionColor;
+  state.pending = true;
+
+  if (!state.worker || state.worker.killed) {
+    const { spawn } = require("node:child_process");
+    const script = String.raw`
+$ErrorActionPreference = 'Stop'
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class HadexDwm {
+  [DllImport("dwmapi.dll")]
+  public static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+}
+'@
+[Console]::Out.WriteLine('READY')
+while (($line = [Console]::In.ReadLine()) -ne $null) {
+  try {
+    $request = ConvertFrom-Json -InputObject $line
+    $hwnd = [IntPtr]([Int64]$request.hwnd)
+    $caption = [int]$request.caption
+    $text = [int]$request.text
+    $captionResult = [HadexDwm]::DwmSetWindowAttribute($hwnd, 35, [ref]$caption, 4)
+    $textResult = [HadexDwm]::DwmSetWindowAttribute($hwnd, 36, [ref]$text, 4)
+    $response = @{ ok = ($captionResult -eq 0 -and $textResult -eq 0); captionResult = $captionResult; textResult = $textResult }
+    [Console]::Out.WriteLine((ConvertTo-Json -InputObject $response -Compress))
+  } catch {
+    [Console]::Out.WriteLine((ConvertTo-Json -InputObject @{ ok = $false; error = $_.Exception.Message } -Compress))
+  }
+}`;
+    const worker = spawn("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-Command", script], {
+      windowsHide: true,
+      stdio: ["pipe", "pipe", "pipe"]
+    });
+    state.worker = worker;
+    state.ready = false;
+    state.busy = false;
+    state.output = "";
+    worker.stdout.setEncoding("utf8");
+    worker.stdout.on("data", (chunk) => {
+      state.output += chunk;
+      const lines = state.output.split(/\r?\n/);
+      state.output = lines.pop() || "";
+      for (const line of lines) {
+        if (line === "READY") {
+          state.ready = true;
+          flushCaptionColor();
+          continue;
+        }
+        if (!line.trim()) continue;
+        try {
+          const result = JSON.parse(line);
+          state.busy = false;
+          if (!result.ok) console.warn("Windows caption color update failed:", result.error || result);
+          flushCaptionColor();
+        } catch (error) {
+          console.warn("Could not read Windows caption color response:", error.message);
+        }
+      }
+    });
+    worker.stderr.setEncoding("utf8");
+    worker.stderr.on("data", (chunk) => console.warn("Caption color worker:", chunk.trim()));
+    worker.on("error", (error) => {
+      state.worker = null;
+      state.ready = false;
+      state.busy = false;
+      console.warn("Could not start caption color worker:", error.message);
+    });
+    worker.on("exit", (code) => {
+      if (state.worker === worker) state.worker = null;
+      state.ready = false;
+      state.busy = false;
+      if (code !== 0 && code !== null) console.warn("Caption color worker exited:", code);
+    });
+    if (!state.shutdownHookAdded) {
+      state.shutdownHookAdded = true;
+      app.once("before-quit", () => {
+        if (state.worker && !state.worker.killed) state.worker.stdin.end();
+      });
+    }
+  }
+
+  flushCaptionColor();
+
+  function flushCaptionColor() {
+    if (!state.worker || !state.ready || state.busy || !state.pending) return;
+    if (!mainWindow || mainWindow.isDestroyed()) return;
+    const nativeHandle = mainWindow.getNativeWindowHandle();
+    const hwnd = nativeHandle.length >= 8
+      ? nativeHandle.readBigUInt64LE(0).toString()
+      : String(nativeHandle.readUInt32LE(0));
+    state.pending = false;
+    state.busy = true;
+    try {
+      state.worker.stdin.write(JSON.stringify({
+        hwnd,
+        caption: 0x000000,
+        text: 0xFFFFFF
+      }) + "\n");
+    } catch (error) {
+      state.busy = false;
+      state.pending = true;
+      console.warn("Could not send Windows caption color update:", error.message);
+    }
+  }
+}
+
+function publishChatGPTTheme() {
+  if (!mainWindow || mainWindow.isDestroyed() || !currentChatGPTTheme) return;
+  const theme = currentChatGPTTheme;
+  void mainWindow.webContents.executeJavaScript(
+    `window.dispatchEvent(new CustomEvent("hadex-theme-change", { detail: "${theme}" }));`
+  ).catch((error) => {
+    console.warn("Could not update the tab-strip theme:", error.message);
+  });
+}
+
+function getTabState() {
+  return [...tabs.values()].map((tab) => ({
+    id: tab.id,
+    title: tab.title,
+    url: tab.url,
+    isLoading: tab.isLoading,
+    isActive: tab.id === activeTabId
+  }));
+}
+
+function publishTabState() {
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("tabs:state", getTabState());
+  }
+}
+
+function updateTabBounds() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  const [width, height] = mainWindow.getContentSize();
+  const bounds = {
+    x: 0,
+    y: TAB_BAR_HEIGHT,
+    width,
+    height: Math.max(MIN_CONTENT_HEIGHT, height - TAB_BAR_HEIGHT)
+  };
+  for (const tab of tabs.values()) {
+    tab.view.setBounds(bounds);
+    tab.view.setVisible(tab.id === activeTabId);
+  }
+}
+
+function activateTab(tabId) {
+  if (!tabs.has(tabId)) return;
+  activeTabId = tabId;
+  updateTabBounds();
+  publishTabState();
+}
+
+function cycleTab(direction) {
+  const ids = [...tabs.keys()];
+  if (ids.length < 2) return;
+  const currentIndex = ids.indexOf(activeTabId);
+  const nextIndex = (currentIndex + direction + ids.length) % ids.length;
+  activateTab(ids[nextIndex]);
+}
+
+function handleShortcuts(webContents, tabId = null) {
+  webContents.on("before-input-event", (event, input) => {
+    if (input.type !== "keyDown" || !(input.control || input.meta)) return;
+    const key = input.key.toLowerCase();
+    if (key === "t") {
+      event.preventDefault();
+      createTab(CHATGPT_URL);
+    } else if (key === "w") {
+      event.preventDefault();
+      closeTab(tabId || activeTabId);
+    } else if (key === "r") {
+      event.preventDefault();
+      const tab = tabs.get(tabId || activeTabId);
+      if (tab) tab.view.webContents.reload();
+    } else if (key === "tab") {
+      event.preventDefault();
+      cycleTab(input.shift ? -1 : 1);
+    } else if (key === "0") {
+      event.preventDefault();
+      const tab = tabs.get(tabId || activeTabId);
+      if (tab) tab.view.webContents.setZoomLevel(0);
+    }
+  });
+}
+
+function createTab(url = CHATGPT_URL) {
+  if (!mainWindow || mainWindow.isDestroyed()) return null;
+
+  const id = "tab-" + nextTabNumber++;
+  const view = new WebContentsView({
+    webPreferences: {
+      partition: PARTITION,
+      preload: path.join(__dirname, "preload.cjs"),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true,
+      webviewTag: false
+    }
+  });
+
+  // Keep Chromium's native Ctrl+mouse-wheel zoom independent for each tab.
+  view.webContents.setZoomMode("isolated");
+
+  const tab = { id, title: "ChatGPT", url, isLoading: true, view };
+  tabs.set(id, tab);
+  mainWindow.contentView.addChildView(view);
+  view.setBounds({ x: 0, y: TAB_BAR_HEIGHT, width: 1, height: MIN_CONTENT_HEIGHT });
+  view.setVisible(false);
+
+  view.webContents.setWindowOpenHandler(({ url: targetUrl }) => {
+    if (isSafeWebUrl(targetUrl)) createTab(targetUrl);
+    else if (targetUrl.startsWith("mailto:")) void shell.openExternal(targetUrl);
+    return { action: "deny" };
+  });
+
+  view.webContents.on("will-navigate", (event, targetUrl) => {
+    if (!isSafeWebUrl(targetUrl)) event.preventDefault();
+  });
+  view.webContents.on("will-redirect", (event, targetUrl) => {
+    if (!isSafeWebUrl(targetUrl)) event.preventDefault();
+  });
+  view.webContents.on("page-title-updated", (_event, title) => {
+    tab.title = title || "ChatGPT";
+    publishTabState();
+  });
+
+  const updateUrl = (_event, currentUrl) => {
+    tab.url = currentUrl;
+    publishTabState();
+  };
+  view.webContents.on("did-navigate", updateUrl);
+  view.webContents.on("did-navigate-in-page", updateUrl);
+  view.webContents.on("did-start-loading", () => {
+    tab.isLoading = true;
+    publishTabState();
+  });
+  view.webContents.on("did-stop-loading", () => {
+    tab.isLoading = false;
+    publishTabState();
+  });
+  view.webContents.on("render-process-gone", () => {
+    tab.title = "Tab crashed";
+    tab.isLoading = false;
+    publishTabState();
+  });
+  view.webContents.on("destroyed", () => {
+    if (!tabs.has(id)) return;
+    tabs.delete(id);
+    if (activeTabId === id) {
+      const nextId = tabs.keys().next().value;
+      if (nextId) activateTab(nextId);
+      else {
+        activeTabId = null;
+        createTab(CHATGPT_URL);
+      }
+    } else {
+      publishTabState();
+    }
+  });
+
+  handleShortcuts(view.webContents, id);
+  activateTab(id);
+  void view.webContents.loadURL(url).catch((error) => {
+    tab.title = "Unable to load page";
+    tab.isLoading = false;
+    publishTabState();
+    console.error("Tab navigation failed:", error.message);
+  });
+  return id;
+}
+
+function closeTab(tabId) {
+  const tab = tabs.get(tabId);
+  if (!tab || !mainWindow) return;
+
+  const ids = [...tabs.keys()];
+  const closingIndex = ids.indexOf(tabId);
+  const wasActive = activeTabId === tabId;
+  mainWindow.contentView.removeChildView(tab.view);
+  tabs.delete(tabId);
+
+  if (wasActive) {
+    const remainingIds = [...tabs.keys()];
+    activeTabId = remainingIds.length
+      ? remainingIds[Math.min(closingIndex, remainingIds.length - 1)]
+      : null;
+  }
+
+  tab.view.webContents.close();
+  if (tabs.size === 0) createTab(CHATGPT_URL);
+  else {
+    updateTabBounds();
+    publishTabState();
+  }
+}
+
+function createWindow() {
+  mainWindow = new BrowserWindow({
+    width: 1360,
+    height: 900,
+    minWidth: 760,
+    minHeight: 520,
+    show: false,
+    autoHideMenuBar: true,
+    backgroundColor: "#202124",
+    title: "Hadex GPT Desktop",
+    webPreferences: {
+      preload: path.join(__dirname, "preload.cjs"),
+      nodeIntegration: false,
+      contextIsolation: true,
+      sandbox: true
+    }
+  });
+
+  // Apply the fixed black native caption as soon as the window is created.
+  applyWindowsCaptionColor();
+
+  handleShortcuts(mainWindow.webContents);
+  mainWindow.webContents.on("did-finish-load", publishChatGPTTheme);
+
+  ipcMain.handle("tabs:get-state", (event) => {
+    assertTrustedUi(event);
+    return getTabState();
+  });
+  ipcMain.handle("tabs:create", (event) => {
+    assertTrustedUi(event);
+    return createTab(CHATGPT_URL);
+  });
+  ipcMain.handle("tabs:select", (event, tabId) => {
+    assertTrustedUi(event);
+    activateTab(tabId);
+  });
+  ipcMain.handle("tabs:close", (event, tabId) => {
+    assertTrustedUi(event);
+    closeTab(tabId);
+  });
+
+  ipcMain.on("chatgpt:theme", (event, theme) => {
+    const isChatGPTTab = [...tabs.values()].some((tab) => tab.view.webContents === event.sender);
+    if (!isChatGPTTab || (theme !== "light" && theme !== "dark")) return;
+    currentChatGPTTheme = theme;
+    publishChatGPTTheme();
+  });
+
+  ipcMain.on("chatgpt:zoom", (event, direction) => {
+    if (direction !== -1 && direction !== 1) return;
+    const tab = [...tabs.values()].find((item) => item.view.webContents === event.sender);
+    if (!tab || tab.view.webContents.isDestroyed()) return;
+
+    const currentLevel = tab.view.webContents.getZoomLevel();
+    const nextLevel = Math.max(-7, Math.min(9, currentLevel + direction));
+    if (nextLevel !== currentLevel) tab.view.webContents.setZoomLevel(nextLevel);
+  });
+
+  mainWindow.on("resize", updateTabBounds);
+
+  // Keep the native caption black in both active and inactive window states.
+  const restoreCaptionColor = () => applyWindowsCaptionColor();
+  mainWindow.on("focus", restoreCaptionColor);
+  mainWindow.on("blur", restoreCaptionColor);
+  mainWindow.on("restore", restoreCaptionColor);
+
+  mainWindow.once("ready-to-show", () => {
+  mainWindow.maximize();
+  mainWindow.show();
+});
+  mainWindow.on("closed", () => {
+    mainWindow = null;
+    activeTabId = null;
+    tabs.clear();
+  });
+
+  void mainWindow.loadFile(path.join(__dirname, "index.html"));
+  createTab(CHATGPT_URL);
+}
+
+const hasSingleInstanceLock = app.requestSingleInstanceLock();
+if (!hasSingleInstanceLock) {
+  app.quit();
+} else {
+  app.on("second-instance", () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+  app.whenReady().then(() => {
+    createWindow();
+    app.on("activate", () => {
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+    });
+  });
+}
+
+app.on("window-all-closed", () => {
+  if (process.platform !== "darwin") app.quit();
+});

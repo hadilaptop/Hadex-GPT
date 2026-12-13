@@ -1,0 +1,27 @@
+{
+  "reportedIds": [
+    "prj_4bd1b3f817527ef3-slow_tool_execution-run_command-slow-tool-run_comma",
+    "prj_21f8f9ed5b2db986-project_path_parent_not_found-read_file-the-parent-",
+    "prj_21f8f9ed5b2db986-slow_tool_execution-debug_project-slow-tool-debug_p",
+    "prj_3caac413ae9022f5-project_path_parent_not_found-read_file-the-parent-",
+    "prj_51736f471314cbfd-enoent-read_file-enoent-no-such-file-or-directory-o",
+    "project-unknown-enoent-begin_chat_context-enoent-no-such-file-or-directo",
+    "prj_c5485988dd49b862-enoent-list_files-enoent-no-such-file-or-directory-",
+    "prj_51736f471314cbfd-read_file_blocked-read_file-the-global-skill-permit",
+    "prj_c5485988dd49b862-read_file_blocked-read_file-the-global-skill-permit",
+    "prj_6b32d532556ba595-project_path_parent_not_found-read_file-the-parent-",
+    "prj_51736f471314cbfd-1--command-failed-node---version-npm---version-npm-",
+    "prj_51736f471314cbfd-1-debug_project-command-failed-node---version-npm--",
+    "prj_51736f471314cbfd-edit_text_not_found-edit_file-the-requested-oldtext",
+    "prj_6b32d532556ba595-enoent-list_files-enoent-no-such-file-or-directory-",
+    "prj_51736f471314cbfd-slow_tool_execution-debug_project-slow-tool-debug_p",
+    "prj_6b32d532556ba595-1--command-failed-npx-expo-install---check-the-foll",
+    "prj_6b32d532556ba595-1-debug_project-command-failed-npx-expo-install---c",
+    "prj_6b32d532556ba595-255--command-failed-git-ls-files-measure-object-sel",
+    "prj_6b32d532556ba595-255-debug_project-command-failed-git-ls-files-measu",
+    "prj_51736f471314cbfd-1--command-failed-npx-electron-builder---win-nsis--",
+    "prj_51736f471314cbfd-1-debug_project-command-failed-npx-electron-builder",
+    "prj_51736f471314cbfd-1--command-failed-node---check-main-cjs-node---chec",
+    "prj_51736f471314cbfd-1-debug_project-command-failed-node---check-main-cj"
+  ]
+}

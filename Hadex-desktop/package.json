@@ -1,0 +1,55 @@
+{
+  "name": "hadex-desktop",
+  "version": "1.1.0",
+  "private": true,
+  "description": "Hadex Desktop wrapper for the official ChatGPT website",
+  "main": "main.cjs",
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "electron-builder --dir --win",
+    "dist:win": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "dependencies": {
+    "playwright": "^1.64.1"
+  },
+  "build": {
+    "appId": "com.hadex.desktop",
+    "productName": "Hadex Desktop",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.cjs",
+      "preload.cjs",
+      "index.html",
+      "renderer.js",
+      "styles.css",
+      "workspace-ui.cjs",
+      "hadex-account-auth.cjs",
+      "google-auth.cjs",
+      "package.json",
+      "README.md"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "Hadex-Desktop-Setup-${version}.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
+  }
+}

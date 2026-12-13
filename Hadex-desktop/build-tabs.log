@@ -1,0 +1,11 @@
+
+> hadex-desktop@1.1.0 dist:win
+> electron-builder --win nsis --x64
+
+  • electron-builder  version=26.18.0 os=10.0.26300
+  • loaded configuration  file=package.json ("build" field)
+  • author is missed in the package.json  appPackageFile=E:\hadex-gpt\Hadex\Hadex-gpt\Hadex-desktop\package.json
+  • executing @electron/rebuild  electronVersion=45.6.0 arch=x64 buildFromSource=false workspaceRoot=E:\hadex-gpt\Hadex\Hadex-gpt\Hadex-desktop projectDir=./ appDir=./
+  • installing native dependencies  arch=x64
+  • completed installing native dependencies
+  • packaging       platform=win32 arch=x64 electron=45.6.0 appOutDir=dist\win-unpacked
