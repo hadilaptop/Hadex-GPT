@@ -1,0 +1,9 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Hadex Desktop build output and installers
+/Hadex-desktop/dist*/
+/Hadex-desktop/release/
+/Hadex-desktop/*.blockmap
+
