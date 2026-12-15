@@ -142,6 +142,7 @@ body {
   white-space: nowrap;
 }
 
+.tab-reload,
 .tab-close,
 .new-tab {
   display: inline-flex;
@@ -156,14 +157,29 @@ body {
   -webkit-app-region: no-drag;
 }
 
+.tab-reload {
+  width: 23px;
+  height: 23px;
+  margin-left: 2px;
+  padding: 0;
+  opacity: 0.82;
+}
+
+.tab-reload svg {
+  display: block;
+  width: 16px;
+  height: 16px;
+}
+
 .tab-close {
   width: 23px;
   height: 23px;
-  margin-left: 4px;
+  margin-left: 2px;
   font-size: 18px;
   line-height: 1;
 }
 
+.tab-reload:hover,
 .tab-close:hover,
 .new-tab:hover {
   color: var(--control-hover-text);

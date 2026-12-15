@@ -487,6 +487,13 @@ function createWindow() {
     assertTrustedUi(event);
     activateTab(tabId);
   });
+  ipcMain.handle("tabs:reload", (event, tabId) => {
+    assertTrustedUi(event);
+    const tab = tabs.get(tabId);
+    if (!tab || tab.view.webContents.isDestroyed()) return false;
+    tab.view.webContents.reload();
+    return true;
+  });
   ipcMain.handle("tabs:close", (event, tabId) => {
     assertTrustedUi(event);
     closeTab(tabId);

@@ -10,7 +10,7 @@ function workspaceUI() {
   // ChatGPT has an invisible sticky header at the top of the page that
   // swallows clicks on anything rendered underneath it. To avoid the
   // "invisible curtain" entirely, we simply keep the pill below that zone.
-  var MIN_PILL_Y = 110;
+  var MIN_PILL_Y = 5;
   var MIN_PILL_TOP_PADDING = 8;
 
   var state = { workspace: "", root: "", error: "" };
@@ -49,12 +49,12 @@ function workspaceUI() {
     if (isDarkTheme()) {
       return {
         barBorder: "#3a3a3a", text: "#ececec", muted: "#b4b4b4",
-        pillBg: "#303030", pillBorder: "#4a4a4a", hover: "#3a3a3a", menuBg: "#2b2b2b", workspaceBg: "#3b4149", workspaceHover: "#454c55", loginBg: "#3b4149", loginHover: "#454c55"
+        pillBg: "#303030", pillBorder: "#6d6d6d", hover: "#3a3a3a", menuBg: "#2b2b2b", workspaceBg: "#3b4149", workspaceHover: "#454c55", workspaceBorder: "#5c5c5c", loginBg: "#3b4149", loginHover: "#454c55", loginBorder: "#5c5c5c"
       };
     }
     return {
       barBorder: "#e5e5e5", text: "#202123", muted: "#555555",
-      pillBg: "#ffffff", pillBorder: "#d9d9e3", hover: "#f0f0f2", menuBg: "#ffffff", workspaceBg: "#f0f1f4", workspaceHover: "#e5e7eb", loginBg: "#f0f1f4", loginHover: "#e5e7eb"
+      pillBg: "#ffffff", pillBorder: "#909090", hover: "#f0f0f2", menuBg: "#ffffff", workspaceBg: "#e4e4e4", workspaceHover: "#c0c4cb", workspaceBorder: "#909090", loginBg: "#e4e4e4", loginHover: "#c0c4cb", loginBorder: "#909090"
     };
   }
 
@@ -70,14 +70,14 @@ function workspaceUI() {
     button.title = title;
     button.setAttribute("aria-label", title);
     button.style.display = "inline-flex";
-    button.style.flex = "1 1 0";
+    button.style.flex = "0 0 auto";
     button.style.minWidth = "0";
     button.style.height = "22px";
     button.style.alignItems = "center";
     button.style.justifyContent = "center";
     button.style.gap = "6px";
-    button.style.padding = "0 10px";
-    button.style.border = "0";
+    button.style.padding = label === "Login" ? "0 15px 0 8px" : "0 15px 0 8px";
+    button.style.border = "1px solid " + palette()[button.dataset.hadexAction + "Border"];
     button.style.borderRadius = "8px";
     button.style.background = button.dataset.hadexAction ? palette()[button.dataset.hadexAction + "Bg"] : "transparent";
     button.style.color = "inherit";
@@ -95,6 +95,9 @@ function workspaceUI() {
 
     var text = document.createElement("span");
     text.textContent = label;
+    text.style.flex = "0 1 auto";
+    text.style.minWidth = "0";
+    text.style.maxWidth = "calc(100vw - 150px)";
     text.style.overflow = "hidden";
     text.style.textOverflow = "ellipsis";
     text.style.whiteSpace = "nowrap";
@@ -118,7 +121,7 @@ function workspaceUI() {
 
   var workspaceAction = createPillAction("Workspace", "\uD83D\uDCC1", "Choose workspace", chooseFolder);
   var workspacePathLabel = workspaceAction.children[1];
-  workspaceAction.style.flex = "2.4 1 0";
+  workspaceAction.style.flex = "0 1 auto";
 
   // A dedicated grab area gives the user room to drag the bar from its left edge.
   var dragHandle = document.createElement("span");
@@ -165,10 +168,10 @@ function workspaceUI() {
     pill.style.position = "fixed";
     pill.style.display = "inline-flex";
     pill.style.alignItems = "center";
-    pill.style.gap = "3px";
-    pill.style.width = "440px";
+    pill.style.gap = "8px";
+    pill.style.width = "max-content";
     pill.style.maxWidth = "calc(100vw - 16px)";
-    pill.style.minWidth = "300px";
+    pill.style.minWidth = "0";
     pill.style.height = "32px";
     pill.style.padding = "4px";
     pill.style.borderRadius = "12px";
@@ -187,6 +190,7 @@ function workspaceUI() {
     [workspaceAction, loginAction].forEach(function (button) {
       button.style.color = p.text;
       button.style.background = p[button.dataset.hadexAction + "Bg"];
+      button.style.border = "1px solid " + p[button.dataset.hadexAction + "Border"];
       button.style.borderRadius = "8px";
     });
 

@@ -144,3 +144,8 @@
 - M1: assessment complete and fix approved.
 - M2: focused code changes and static syntax checks complete.
 - M3: Windows runtime verification pending.
+
+## 2026-12-13 — Per-tab reload icon SVG replacement
+- User supplied a custom two-path Illustrator SVG and explicitly approved replacing the existing reload icon in `renderer.js`.
+- Replaced only the old single-path 24×24 reload SVG block with the supplied 52.22×46.37 viewBox, two path elements, 4.8 stroke width, round caps/joins, and theme-aware `currentColor` stroke. Retained the existing reload button and click handler.
+- Verification: read-back confirmed the new SVG block is present; `node --check renderer.js` — PASS (exit code 0). Visual Windows runtime verification remains pending.

@@ -332,3 +332,15 @@
 - **Not tested:** Interactive launch, actual Windows installation, ChatGPT sign-in, multi-tab browsing against the live ChatGPT site, and persistent login after restart. These require GUI/user-session testing and are not claimed as passed.
 - **Scope preserved:** Only the first `Hadex-desktop/` copy and its README/build outputs were involved. The second `Hadex-gpt2` copy, Hadex MCP server/core, workspace configuration, and existing 1.0.0 installer were not modified.
 
+## 16. Hadex Desktop tab reload control visual defect — 2026-12-13
+
+- **User-reported issue:** The per-tab reload control looks unlike Chrome; the supplied screenshot shows a large persistent square gray button that visually disrupts the tab.
+- **Verified affected source:** `Hadex-desktop/styles.css` and `Hadex-desktop/renderer.js`.
+- **Confirmed cause:** The shared button reset/style selector currently includes `.tab-close` and `.new-tab` but omits `.tab-reload`. Consequently the reload button retains browser-default button appearance; its hover selector alone does not remove that default appearance. The renderer also uses a text glyph (`↻`) rather than a consistently sized vector icon.
+- **Verified existing behavior:** `preload.cjs` exposes `hadexTabs.reload(tabId)`; renderer passes the selected tab ID, and the main process already handles per-tab reload. No reload API change is indicated by the inspected code.
+- **Proposed focused fix (awaiting approval):** In `styles.css`, include `.tab-reload` in the common transparent, borderless, circular button reset and define compact dimensions/hover treatment matching Chrome-like tab controls. In `renderer.js`, replace the text glyph with a small inline SVG reload icon, retaining title, accessible label, click propagation handling, and per-tab reload call.
+- **Untouched areas:** `main.cjs`, `preload.cjs`, Workspace/Login controls, tab selection/closing, theme synchronization, zoom, tab sizing, session behavior, package metadata, and existing build outputs.
+- **Verification plan:** Read back both changed files; run `node --check renderer.js`; inspect CSS/DOM consistency. Live visual verification still requires opening the Windows desktop app.
+- **Status:** Implemented after user approval on 2026-12-13. `styles.css` now resets the reload button like the other tab controls, gives it a compact 23×23 transparent circular hit area, and shows its 16×16 SVG only with a subtle hover background. `renderer.js` now creates an accessible inline SVG reload icon and preserves the existing per-tab reload handler and event propagation behavior.
+- **Verification:** Both changed files were read back. `node --check renderer.js` passed (exit code 0). Live visual appearance and per-tab interaction still require launching the Windows desktop app.
+

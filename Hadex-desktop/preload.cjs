@@ -5,6 +5,7 @@ if (location.protocol === "file:") {
     getState: () => ipcRenderer.invoke("tabs:get-state"),
     create: () => ipcRenderer.invoke("tabs:create"),
     select: (tabId) => ipcRenderer.invoke("tabs:select", tabId),
+    reload: (tabId) => ipcRenderer.invoke("tabs:reload", tabId),
     close: (tabId) => ipcRenderer.invoke("tabs:close", tabId),
     onState: (callback) => {
       const listener = (_event, state) => callback(state);

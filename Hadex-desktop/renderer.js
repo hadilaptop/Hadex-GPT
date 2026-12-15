@@ -35,6 +35,37 @@ function renderTabs(tabs) {
 
     selectButton.append(indicator, title);
 
+    const reloadButton = document.createElement("button");
+    reloadButton.className = "tab-reload";
+    reloadButton.type = "button";
+    const reloadIcon = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    reloadIcon.setAttribute("viewBox", "0 0 52.22 46.37");
+    reloadIcon.setAttribute("width", "16");
+    reloadIcon.setAttribute("height", "16");
+    reloadIcon.setAttribute("fill", "none");
+    reloadIcon.setAttribute("stroke", "currentColor");
+    reloadIcon.setAttribute("stroke-width", "4.8");
+    reloadIcon.setAttribute("stroke-linecap", "round");
+    reloadIcon.setAttribute("stroke-linejoin", "round");
+    reloadIcon.setAttribute("aria-hidden", "true");
+    reloadIcon.setAttribute("focusable", "false");
+
+    const reloadPath1 = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    reloadPath1.setAttribute("d", "M49.82,10.73c-1.77,3.68-3.53,7.36-5.3,11.04-3.91-1.71-7.83-3.43-11.74-5.14");
+
+    const reloadPath2 = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    reloadPath2.setAttribute("d", "M40.04,36.74C27.63,51.15,2.83,42.57,2.41,23.7,2.21,15.2,7.47,7.24,15.44,3.94c10.29-4.26,20.13,1.29,23.58,4.98,2.32,2.48,3.58,5.42,3.58,5.42,1,2.34,1.31,2.09,1.4,5.83");
+
+    reloadIcon.append(reloadPath1, reloadPath2);
+    reloadButton.append(reloadIcon);
+
+    reloadButton.title = "Reload tab";
+    reloadButton.setAttribute("aria-label", "Reload " + (tab.title || "tab"));
+    reloadButton.addEventListener("click", (event) => {
+      event.stopPropagation();
+      window.hadexTabs.reload(tab.id);
+    });
+
     const closeButton = document.createElement("button");
     closeButton.className = "tab-close";
     closeButton.type = "button";
@@ -46,7 +77,7 @@ function renderTabs(tabs) {
       window.hadexTabs.close(tab.id);
     });
 
-    item.append(selectButton, closeButton);
+    item.append(selectButton, reloadButton, closeButton);
     tabsElement.append(item);
   }
 }

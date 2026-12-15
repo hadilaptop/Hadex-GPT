@@ -1,5 +1,14 @@
 # Project Status
 
+## Hadex Desktop tab reload control styling — 2026-12-13
+- **User-confirmed request:** Make the per-tab reload control visually closer to Chrome, removing the persistent gray square and using a compact icon with subtle hover feedback.
+- **Changed source:** `Hadex-desktop/styles.css` and `Hadex-desktop/renderer.js`.
+- **Implementation:** Added `.tab-reload` to the shared transparent, borderless circular button reset; set a 23×23 hit area and 16×16 SVG sizing; replaced the text reload glyph with an inline SVG using currentColor. The existing per-tab IPC call, accessible title/label, and click propagation behavior remain intact.
+- **Preserved:** Main-process reload behavior, preload bridge, tab selection/closing, Workspace/Login, theme synchronization, zoom, tab sizing, ChatGPT session, package metadata, and existing build outputs.
+- **Verification:** Both changed source files were read back. `node --check renderer.js` passed (exit code 0). Live GUI appearance and per-tab reload interaction have not yet been verified; launch the Windows desktop app for visual confirmation.
+
+
+
 ## Workspace and Login controls added to Hadex Desktop — 2026-12-13
 - **User-confirmed request:** Add the established Workspace selector and Login menu from Hadex-gpt2 to the newer Hadex-gpt desktop wrapper, without copying the whole project or disturbing its existing tab experience.
 - **Changed source:** `Hadex-desktop/main.cjs`, `Hadex-desktop/preload.cjs`, `Hadex-desktop/package.json`, and `Hadex-desktop/package-lock.json`.
