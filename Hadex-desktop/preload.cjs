@@ -13,6 +13,15 @@ if (location.protocol === "file:") {
       return () => ipcRenderer.removeListener("tabs:state", listener);
     }
   });
+  contextBridge.exposeInMainWorld("hadexConnection", {
+    getStatus: () => ipcRenderer.invoke("connection:get-status"),
+    restart: () => ipcRenderer.invoke("connection:restart"),
+    onStatus: (callback) => {
+      const listener = (_event, state) => callback(state);
+      ipcRenderer.on("connection:state", listener);
+      return () => ipcRenderer.removeListener("connection:state", listener);
+    }
+  });
 } else if (location.hostname === "chatgpt.com" || location.hostname.endsWith(".chatgpt.com")) {
   contextBridge.exposeInMainWorld("hadexWorkspace", {
     pick: () => ipcRenderer.invoke("hadex:pick-workspace"),

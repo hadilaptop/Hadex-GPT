@@ -1,6 +1,7 @@
 const { app, BrowserWindow, WebContentsView, ipcMain, shell, dialog, session } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
+const { execFile } = require("node:child_process");
 const installGoogleAuth = require("./google-auth.cjs");
 const installHadexAccountAuth = require("./hadex-account-auth.cjs");
 const workspaceUI = require("./workspace-ui.cjs");
@@ -17,6 +18,103 @@ let activeTabId = null;
 let nextTabNumber = 1;
 let workspaceConfig = { workspace: "", root: "", error: "" };
 const tabs = new Map();
+const HADEX_START_DIR = path.resolve(__dirname, "..", "start");
+const HADEX_START_BAT = path.join(HADEX_START_DIR, "start-Hadex-GPT.bat");
+let hadexConnectionState = { state: "checking", connected: false };
+let connectionStartDeadline = 0;
+let connectionPollTimer = null;
+
+function powershellQuote(value) {
+  return "'" + String(value).replace(/'/g, "''") + "'";
+}
+
+function runPowerShell(script) {
+  const encoded = Buffer.from(script, "utf16le").toString("base64");
+  return new Promise((resolve, reject) => {
+    execFile("powershell.exe", ["-NoLogo", "-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], {
+      windowsHide: true,
+      timeout: 20000,
+      maxBuffer: 1024 * 1024
+    }, (error, stdout, stderr) => {
+      if (error) {
+        reject(new Error((stderr || error.message || "PowerShell command failed").trim()));
+        return;
+      }
+      resolve(String(stdout || "").trim());
+    });
+  });
+}
+
+function setHadexConnectionState(state, connected) {
+  if (hadexConnectionState.state === state && hadexConnectionState.connected === connected) return;
+  hadexConnectionState = { state, connected };
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("connection:state", hadexConnectionState);
+  }
+}
+
+async function findHadexConnection() {
+  if (process.platform !== "win32") return false;
+  const target = powershellQuote(path.join(HADEX_START_DIR, "Hadex-GPT.exe"));
+  const script = `$target = ${target}
+$matches = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='Hadex-GPT.exe'" | Where-Object {
+  $_.ExecutablePath -and $_.ExecutablePath -ieq $target -and $_.CommandLine -match '(?i)\\brun\\s+--profile\\s+Hadex-GPT\\b'
+})
+if ($matches.Count -gt 0) { 'connected' } else { 'disconnected' }`;
+  return (await runPowerShell(script)) === "connected";
+}
+
+async function refreshHadexConnectionState() {
+  try {
+    const connected = await findHadexConnection();
+    if (connected) {
+      connectionStartDeadline = 0;
+      setHadexConnectionState("connected", true);
+    } else if (connectionStartDeadline && Date.now() < connectionStartDeadline) {
+      setHadexConnectionState("starting", false);
+    } else {
+      connectionStartDeadline = 0;
+      setHadexConnectionState("disconnected", false);
+    }
+  } catch (error) {
+    console.warn("Could not check Hadex connection:", error.message);
+    if (!connectionStartDeadline || Date.now() >= connectionStartDeadline) {
+      connectionStartDeadline = 0;
+      setHadexConnectionState("disconnected", false);
+    }
+  }
+  return hadexConnectionState;
+}
+
+async function restartHadexConnection() {
+  if (process.platform !== "win32") throw new Error("Hadex connection restart is supported on Windows only.");
+  if (!fs.existsSync(HADEX_START_BAT)) throw new Error("Start file not found: " + HADEX_START_BAT);
+
+  setHadexConnectionState("restarting", false);
+  connectionStartDeadline = Date.now() + 45000;
+
+  const target = powershellQuote(path.join(HADEX_START_DIR, "Hadex-GPT.exe"));
+  const stopScript = `$target = ${target}
+$matches = @(Get-CimInstance -ClassName Win32_Process -Filter "Name='Hadex-GPT.exe'" | Where-Object {
+  $_.ExecutablePath -and $_.ExecutablePath -ieq $target -and $_.CommandLine -match '(?i)\\brun\\s+--profile\\s+Hadex-GPT\\b'
+})
+foreach ($item in $matches) { Stop-Process -Id $item.ProcessId -Force -ErrorAction Stop }
+Start-Sleep -Milliseconds 500
+'stopped'`;
+  await runPowerShell(stopScript);
+
+  await new Promise((resolve, reject) => {
+    const command = `start "" /D "${HADEX_START_DIR}" "${HADEX_START_BAT}"`;
+    execFile("cmd.exe", ["/d", "/s", "/c", command], { windowsHide: false, timeout: 15000 }, (error, _stdout, stderr) => {
+      if (error) reject(new Error((stderr || error.message || "Could not launch start file").trim()));
+      else resolve();
+    });
+  });
+
+  setHadexConnectionState("starting", false);
+  void refreshHadexConnectionState();
+  return hadexConnectionState;
+}
 
 app.setName("Hadex Desktop");
 if (process.platform === "win32") app.setAppUserModelId("com.hadex.desktop");
@@ -498,6 +596,14 @@ function createWindow() {
     assertTrustedUi(event);
     closeTab(tabId);
   });
+  ipcMain.handle("connection:get-status", async (event) => {
+    assertTrustedUi(event);
+    return await refreshHadexConnectionState();
+  });
+  ipcMain.handle("connection:restart", async (event) => {
+    assertTrustedUi(event);
+    return await restartHadexConnection();
+  });
 
   ipcMain.on("chatgpt:theme", (event, theme) => {
     const isChatGPTTab = [...tabs.values()].some((tab) => tab.view.webContents === event.sender);
@@ -576,13 +682,19 @@ if (!hasSingleInstanceLock) {
     readWorkspaceConfig();
     fs.watchFile(WORKSPACE_CONFIG, { interval: 700 }, readWorkspaceConfig);
     createWindow();
+    void refreshHadexConnectionState();
+    connectionPollTimer = setInterval(() => { void refreshHadexConnectionState(); }, 2500);
+    if (connectionPollTimer.unref) connectionPollTimer.unref();
     app.on("activate", () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
   });
 }
 
-app.on("will-quit", () => fs.unwatchFile(WORKSPACE_CONFIG));
+app.on("will-quit", () => {
+  fs.unwatchFile(WORKSPACE_CONFIG);
+  if (connectionPollTimer) clearInterval(connectionPollTimer);
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

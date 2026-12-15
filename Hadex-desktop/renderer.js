@@ -1,5 +1,6 @@
 const tabsElement = document.getElementById("tabs");
 const newTabButton = document.getElementById("new-tab");
+const connectionReloadButton = document.getElementById("connection-reload");
 
 window.addEventListener("hadex-theme-change", (event) => {
   const theme = event.detail;
@@ -82,7 +83,81 @@ function renderTabs(tabs) {
   }
 }
 
+function renderConnectionState(status) {
+  const state = status && status.state ? status.state : "disconnected";
+  connectionReloadButton.dataset.state = state;
+  connectionReloadButton.disabled = state === "restarting" || state === "starting";
+  const labels = {
+    connected: "Hadex",
+    disconnected: "Hadex",
+    checking: "Checking",
+    restarting: "Restarting",
+    starting: "Starting"
+  };
+  connectionReloadButton.querySelector(".connection-label").textContent = labels[state] || "Hadex";
+  connectionReloadButton.title = state === "connected"
+    ? "Hadex connection is active. Click to restart."
+    : state === "restarting" || state === "starting"
+      ? "Hadex connection is restarting."
+      : "Hadex connection is disconnected. Click to start.";
+  connectionReloadButton.setAttribute("aria-label", connectionReloadButton.title);
+}
+
+connectionReloadButton.addEventListener("click", async () => {
+  renderConnectionState({ state: "restarting", connected: false });
+  try {
+    const status = await window.hadexConnection.restart();
+    renderConnectionState(status);
+  } catch (error) {
+    renderConnectionState({ state: "disconnected", connected: false });
+    console.error("Could not restart Hadex connection:", error);
+  }
+});
+
+window.hadexConnection.onStatus(renderConnectionState);
+window.hadexConnection.getStatus().then(renderConnectionState).catch((error) => {
+  console.error("Could not read Hadex connection status:", error);
+  renderConnectionState({ state: "disconnected", connected: false });
+});
+
 newTabButton.addEventListener("click", () => window.hadexTabs.create());
+function renderConnectionState(status) {
+  const state = status && status.state ? status.state : "disconnected";
+  connectionReloadButton.dataset.state = state;
+  connectionReloadButton.disabled = state === "restarting" || state === "starting";
+  const labels = {
+    connected: "Hadex",
+    disconnected: "Hadex",
+    checking: "Checking",
+    restarting: "Restarting",
+    starting: "Starting"
+  };
+  connectionReloadButton.querySelector(".connection-label").textContent = labels[state] || "Hadex";
+  connectionReloadButton.title = state === "connected"
+    ? "Hadex connection is active. Click to restart."
+    : state === "restarting" || state === "starting"
+      ? "Hadex connection is restarting."
+      : "Hadex connection is disconnected. Click to start.";
+  connectionReloadButton.setAttribute("aria-label", connectionReloadButton.title);
+}
+
+connectionReloadButton.addEventListener("click", async () => {
+  renderConnectionState({ state: "restarting", connected: false });
+  try {
+    const status = await window.hadexConnection.restart();
+    renderConnectionState(status);
+  } catch (error) {
+    renderConnectionState({ state: "disconnected", connected: false });
+    console.error("Could not restart Hadex connection:", error);
+  }
+});
+
+window.hadexConnection.onStatus(renderConnectionState);
+window.hadexConnection.getStatus().then(renderConnectionState).catch((error) => {
+  console.error("Could not read Hadex connection status:", error);
+  renderConnectionState({ state: "disconnected", connected: false });
+});
+
 window.hadexTabs.onState(renderTabs);
 window.hadexTabs.getState().then(renderTabs).catch((error) => {
   console.error("Could not load browser tabs:", error);

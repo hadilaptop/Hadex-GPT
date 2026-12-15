@@ -201,6 +201,54 @@ body {
   -webkit-app-region: drag;
 }
 
+.connection-reload {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  height: 27px;
+  margin: 0 8px 4px 2px;
+  padding: 0 10px;
+  color: var(--control-text);
+  background: transparent;
+  border: 1px solid var(--strip-border);
+  border-radius: 7px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.connection-reload:hover:not(:disabled) {
+  color: var(--control-hover-text);
+  background: var(--control-hover-bg);
+}
+
+.connection-reload:disabled {
+  cursor: default;
+  opacity: 0.85;
+}
+
+.connection-indicator {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border-radius: 50%;
+  background: #d93025;
+}
+
+.connection-reload[data-state="connected"] .connection-indicator {
+  background: #188038;
+}
+
+.connection-reload[data-state="starting"] .connection-indicator,
+.connection-reload[data-state="restarting"] .connection-indicator,
+.connection-reload[data-state="checking"] .connection-indicator {
+  background: #f9ab00;
+  animation: pulse 700ms ease-in-out infinite alternate;
+}
+
 @keyframes pulse {
   from { opacity: 0.35; }
   to { opacity: 1; }
